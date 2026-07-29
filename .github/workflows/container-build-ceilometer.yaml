@@ -79,6 +79,15 @@ jobs:
           echo "OS_VERSION_PARSE=${VERSION}" >> $GITHUB_ENV
           NAME=$(echo -n "${{ env.IMAGE_NAME }}" | awk -F'/' '{print $NF}')
           echo "CATEGORY_NAME=${VERSION}-${NAME}" >> $GITHUB_ENV
+      - name: Resolve Ceilometer source commit for cache busting
+        env:
+          CEILOMETER_REF: ${{ env.project_version != '' && env.project_version || matrix.openstack-constraints }}
+        run: |
+          # Cache bust on the upstream branch HEAD so new commits are always picked
+          # up, while unchanged branches still hit the build cache. Fall back to a
+          # timestamp when the ref cannot be resolved (e.g. a raw commit SHA).
+          sha="$(git ls-remote https://github.com/LukeRepko/ceilometer.git "${CEILOMETER_REF}" | awk 'NR==1 {print $1}')"
+          echo "CACHEBUST=${sha:-$(date +%s)}" >> "$GITHUB_ENV"
       - name: Log in to the Container registry
         uses: docker/login-action@v3
         with:
@@ -105,7 +114,7 @@ jobs:
           build-args: |
             OS_VERSION=${{ env.project_version != '' && env.project_version || matrix.openstack-constraints }}
             OS_CONSTRAINTS=${{ matrix.openstack-constraints }}
-            CACHEBUST=${{ github.sha }}
+            CACHEBUST=${{ env.CACHEBUST }}
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@0.35.0
         if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
@@ -162,4 +171,4 @@ jobs:
           build-args: |
             OS_VERSION=${{ env.project_version != '' && env.project_version || matrix.openstack-constraints }}
             OS_CONSTRAINTS=${{ matrix.openstack-constraints }}
-            CACHEBUST=${{ github.sha }}
+            CACHEBUST=${{ env.CACHEBUST }}
